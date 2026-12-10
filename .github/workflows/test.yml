@@ -1,13 +1,14 @@
 name: CI
 
+# Every push, on any branch, and every pull request into main.
 on:
   push:
-    branches: [main]
   pull_request:
     branches: [main]
 
 jobs:
   build:
+    name: node ${{ matrix.node-version }}
     runs-on: ubuntu-latest
 
     strategy:
@@ -25,3 +26,23 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: npm ci
       - run: npm test
+
+  python:
+    name: python tools
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # The unit tests cover timebank_report, review_model and review_deck,
+      # which use the standard library only, so they run here in full.
+      - name: Unit tests
+        run: python -m unittest discover -s tools -v
+      # The command-line tools (timebank-report, timebank-sample,
+      # timebank-dummy) import the Fedwiki Library or Marvin's builders,
+      # which live on the author's machines and are not public. They are
+      # not run here: this step only checks that every tool compiles.
+      - name: Tools compile (not run)
+        run: python -m py_compile tools/*.py
