@@ -49,7 +49,7 @@ def reindex(site):
         fedwiki.delete_indexes(os.path.join(FARM, site))
         return "(rehearsal: indexes deleted, not rebuilt)"
     return T.reindex(site)
-DOC = "https://ledger.timebank.private.fish/view/test-ledger-data"
+DOC_SITE = "ledger.timebank.private.fish"   # home of [[Test Ledger Data]]
 
 LEDGERS = {
     "david": ("https", "ledger.timebank.private.fish", "davids-ledger", "David"),
@@ -136,10 +136,10 @@ def test_note(batch):
     return fedwiki.make_item(
         f"**Test data.** This exchange is made up, written by timebank-dummy (batch {batch}) for the group "
         f"to explore the ledgers with. No one sent it to Marvin. It is cleared with the rest of its batch: "
-        f"see [{DOC} Test Ledger Data].")
+        f"see [[Test Ledger Data]].")
 
 
-def mark_page(page, batch):
+def mark_page(page, batch, site_of_page=None):
     """Marvin's page, with the made-up quote replaced by the Test Data note."""
     story = page["story"]
     cut = next((k for k, i in enumerate(story) if (i.get("text") or "").startswith("# Where it came from")), None)
@@ -150,8 +150,14 @@ def mark_page(page, batch):
     lead["text"] = re.sub(r"Marvin wrote this page on (.+?)'s site after reading it back in the chat\.",
                           r"timebank-dummy wrote this page on \1's site, as Marvin would.", lead.get("text") or "")
     story.insert(0, test_note(batch))
+    # Marvin seeds the journal with a fork event per site the page's internal
+    # links name; keep those, and add the home of [[Test Ledger Data]]
+    sites = [e["site"] for e in page.get("journal", []) if e.get("type") == "fork" and e.get("site")]
     page["journal"] = [{"type": "create", "item": {"title": page["title"], "story": copy.deepcopy(story)},
                         "date": int(time.time() * 1000), "provenance": f"timebank-dummy {batch}"}]
+    for site in sites + [DOC_SITE]:
+        if site != site_of_page:
+            fedwiki.seed_fork(page, site)
     return page
 
 
@@ -228,7 +234,7 @@ def seed(args):
                 sys.exit(f"{site}/{slug} exists and is not this batch's: refusing to add to it")
         else:
             assert not existing, f"{site}/{slug} exists"
-            b.create(site, slug, mark_page(T.build_page(p), b.name))
+            b.create(site, slug, mark_page(T.build_page(p), b.name, site))
         # the writer's line, as Marvin writes it
         psite, pslug, period = b.period(writer, date)
         b.add_line(psite, pslug, period, T.ledger_line(p), date)
